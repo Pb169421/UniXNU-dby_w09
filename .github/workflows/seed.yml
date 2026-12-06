@@ -57,6 +57,7 @@ jobs:
       - name: Create and grow the Data seed
         working-directory: unixnu
         run: |
+          git submodule update --init --depth 1 drivers/DarwinBoot
           mkdir -p build
           sudo python3 scripts/prepare-owner-data-fixture.py
           sudo python3 scripts/seed-data-grow.py --gib "${{ inputs.grow_gib }}" build/owner-data-fixture/owner-data-32.cdr build/data-final.dbr
