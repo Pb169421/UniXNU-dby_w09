@@ -59,8 +59,7 @@ jobs:
         run: |
           git submodule update --init --depth 1 drivers/DarwinBoot
           mkdir -p build
-          sudo python3 scripts/prepare-owner-data-fixture.py
-          sudo python3 scripts/seed-data-grow.py --gib "${{ inputs.grow_gib }}" build/owner-data-fixture/owner-data-32.cdr build/data-final.dbr
+          sudo python3 scripts/make-data-seed.py .cache/firmware/target-volumes/os-mount build/data-final.dbr --gib "${{ inputs.grow_gib }}" --build "21H461" --skip-setup
           sudo chown -R "$(id -u):$(id -g)" build
           ls -la build/data-final.dbr
 
