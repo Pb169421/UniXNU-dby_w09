@@ -1,0 +1,71 @@
+name: create-data-seed
+# Runs on a GitHub-hosted macOS runner to produce the iPadOS Data seed
+# (APFS /private/var seed) that Linux cannot create.
+on:
+  workflow_dispatch:
+    inputs:
+      ipsw_url:
+        description: iPadOS 17.7.11 IPSW URL
+        required: true
+        default: "https://updates.cdn-apple.com/2025SpringFCS/fullrestores/122-77166/DCA6CFE8-90E9-4B92-880D-3DE171798E40/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
+      grow_gib:
+        description: Grow the Data seed to N GiB (3-1024)
+        required: true
+        default: "8"
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Checkout UniXNU
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          path: unixnu
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install tools
+        run: brew install llvm lld mtools dtc unifdef
+
+      - name: Download the IPSW
+        working-directory: unixnu
+        run: |
+          mkdir -p refer
+          curl -L --retry 5 --retry-delay 5 -o refer/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw "${{ inputs.ipsw_url }}"
+          ls -la refer/
+
+      - name: Extract and mount the OS volume
+        working-directory: unixnu
+        run: |
+          python3 scripts/extract-target-volume.py OS
+          ls -la .cache/firmware/target-volumes/
+          mkdir -p .cache/firmware/target-volumes/os-mount
+          DMG=$(ls -1 .cache/firmware/target-volumes/*.dmg | head -1)
+          echo "DMG=$DMG"
+          hdiutil attach -nobrowse -owners on -mountpoint "$PWD/.cache/firmware/target-volumes/os-mount" "$DMG"
+          ls .cache/firmware/target-volumes/os-mount/private/var | head
+
+      - name: Create and grow the Data seed
+        working-directory: unixnu
+        run: |
+          mkdir -p build
+          sudo python3 scripts/prepare-owner-data-fixture.py
+          sudo python3 scripts/seed-data-grow.py --gib "${{ inputs.grow_gib }}" build/owner-data-fixture/owner-data-32.cdr build/data-final.dbr
+          sudo chown -R "$(id -u):$(id -g)" build
+          ls -la build/data-final.dbr
+
+      - name: Upload the Data seed
+        uses: actions/upload-artifact@v4
+        with:
+          name: dby-w09-data-seed
+          path: unixnu/build/data-final.dbr
+          retention-days: 7
